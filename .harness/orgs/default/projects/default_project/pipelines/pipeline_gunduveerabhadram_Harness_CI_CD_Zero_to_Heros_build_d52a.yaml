@@ -1,0 +1,64 @@
+pipeline:
+  id: pipeline_gunduveerabhadram_Harness_CI_CD_Zero_to_Heros_build_d52a
+  name: pipeline_gunduveerabhadram_Harness_CI_CD_Zero_to_Heros_build_d52a
+  stages:
+    - name: Build and Test
+      id: build_and_test
+      runtime: cloud
+      platform:
+        os: linux
+        arch: amd64
+      clone:
+        enabled: true
+      cache:
+        enabled: true
+      steps:
+        - name: Setup Node
+          id: setup_node
+          run:
+            shell: bash
+            script: |-
+              cd Episode-05/node-project
+              NODE_VERSION=20
+              NODE_TAR=$(curl -sL https://nodejs.org/dist/latest-v${NODE_VERSION}.x/ | grep -oP "node-v${NODE_VERSION}\.\d+\.\d+-linux-x64\.tar\.xz" | head -1)
+              curl -sL "https://nodejs.org/dist/latest-v${NODE_VERSION}.x/${NODE_TAR}" -o /tmp/node.tar.xz
+              sudo rm -rf /opt/node
+              sudo mkdir -p /opt/node
+              sudo tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1
+              echo "Node installed: $(/opt/node/bin/node --version)"
+        - name: Install Dependencies
+          id: install_deps
+          run:
+            shell: bash
+            script: |-
+              export PATH="/opt/node/bin:$PATH"
+              cd Episode-05/node-project
+              npm ci
+              npm install --no-save jest-junit
+        - name: Run Tests
+          id: run_tests
+          run:
+            shell: bash
+            script: |-
+              export PATH="/opt/node/bin:$PATH"
+              export CI=true
+              cd Episode-05/node-project
+              mkdir -p .harness/reports .harness/coverage
+              JEST_JUNIT_OUTPUT_DIR="$(pwd)/.harness/reports" \
+              JEST_JUNIT_OUTPUT_NAME="junit.xml" \
+              npx jest --ci --coverage --coverageReporters=lcov --reporters=default --reporters=jest-junit
+              cp coverage/lcov.info .harness/coverage/lcov.info
+            report:
+              type: junit
+              paths:
+                - Episode-05/node-project/.harness/reports/junit.xml
+        - name: Upload Coverage
+          id: upload_coverage
+          run:
+            shell: bash
+            script: |-
+              cd Episode-05/node-project
+              test -s ".harness/coverage/lcov.info"
+              hcli cov upload --file=".harness/coverage/lcov.info"
+  tags:
+    onboarding: "true"
